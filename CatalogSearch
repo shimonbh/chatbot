@@ -1,0 +1,38 @@
+import sqlite3
+import random
+import sys
+
+from langchain.tools import tool
+from langchain_groq import ChatGroq 
+from langchain.agents import create_agent
+
+
+
+
+
+
+# =========================
+# 4️⃣ MENU
+# =========================
+
+def main_menu():
+    print("\n=== Retail Catalog Agent ===")
+    print("1. Build DB")
+    print("2. Start ChatBot")
+    print("3. Exit")
+
+    choice = input("Choose an option: ")
+
+    if choice == "1":
+        build_db()
+    elif choice == "2":
+        start_chatbot()
+    elif choice == "3":
+        sys.exit()
+    else:
+        print("❌ Invalid option")
+
+
+if __name__ == "__main__":
+    while True:
+        main_menu()

@@ -1,0 +1,160 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* RTL Support */
+.rtl {
+  direction: rtl;
+}
+
+.ltr {
+  direction: ltr;
+}
+
+/* Custom scrollbar for chat messages */
+.chat-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.chat-scroll::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+.chat-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 2px;
+}
+
+.chat-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Animation keyframes */
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes slideDown {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bounceIn {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.05);
+  }
+  70% {
+    transform: scale(0.9);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Utility classes */
+.animate-slide-up {
+  animation: slideUp 0.3s ease-out;
+}
+
+.animate-slide-down {
+  animation: slideDown 0.3s ease-out;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out;
+}
+
+.animate-bounce-in {
+  animation: bounceIn 0.4s ease-out;
+}
+
+/* Focus styles for accessibility */
+.focus-visible:focus {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+/* Custom primary color CSS variables */
+:root {
+  --primary-color: #3b82f6;
+}
+
+/* Override Tailwind primary colors with CSS variables */
+.bg-primary-50 {
+  background-color: color-mix(in srgb, var(--primary-color) 10%, white);
+}
+
+.bg-primary-600 {
+  background-color: var(--primary-color);
+}
+
+.bg-primary-700 {
+  background-color: color-mix(in srgb, var(--primary-color) 90%, black 10%);
+}
+
+.text-primary-600 {
+  color: var(--primary-color);
+}
+
+.text-primary-700 {
+  color: color-mix(in srgb, var(--primary-color) 90%, black 10%);
+}
+
+.border-primary-200 {
+  border-color: color-mix(in srgb, var(--primary-color) 30%, white);
+}
+
+.border-primary-300 {
+  border-color: color-mix(in srgb, var(--primary-color) 50%, white);
+}
+
+.hover\:bg-primary-50:hover {
+  background-color: color-mix(in srgb, var(--primary-color) 10%, white);
+}
+
+.hover\:bg-primary-700:hover {
+  background-color: color-mix(in srgb, var(--primary-color) 90%, black 10%);
+}
+
+.hover\:border-primary-300:hover {
+  border-color: color-mix(in srgb, var(--primary-color) 50%, white);
+}
+
+.hover\:text-primary-600:hover {
+  color: var(--primary-color);
+}
+
+.focus\:ring-primary-200:focus {
+  --tw-ring-color: color-mix(in srgb, var(--primary-color) 30%, white);
+}
+
+.focus\:ring-primary-500:focus {
+  --tw-ring-color: var(--primary-color);
+}

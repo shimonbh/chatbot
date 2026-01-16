@@ -1,0 +1,18 @@
+# Core dependencies
+langgraph
+langchain-groq
+langchain-core
+langchain-community
+python-dotenv
+
+# RAG and Vector Search
+faiss-cpu
+sentence-transformers
+numpy
+
+# Database
+#sqlite3
+
+# Other
+tavily-python
+openai
