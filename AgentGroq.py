@@ -14,161 +14,19 @@ import sqlite3
 import random
 from typing import Optional
 import uuid
-import numpy as np
-import faiss
-from sentence_transformers import SentenceTransformer
-import pickle
-import os
 import sys
 from pydantic import BaseModel, Field
-import logging
 import re
+from AgentPrepare import AgentPrepare
+
 load_dotenv()
 
-
-
-
-
-DB_NAME = "catalog1.db"
-
-
-
+# Initialize AgentPrepare
+agent_preparer = AgentPrepare()
 
 # =========================
-# 1️⃣ BUILD DATABASE
+# 1️⃣ BUILD DATABASE (Moved to AgentPrepare)
 # =========================
-
-import sqlite3
-import random
-import json
-
-DB_NAME = "products4.db"
-
-from openai import OpenAI
-
-client  = OpenAI(
-    base_url="http://localhost:1234/v1",
-    api_key="lm-studio"  # dummy value
-)
-
-def generate_product_content(brand, size, resolution, price):
-    for out1 in range(5):
-        prompt = f"""
-                    Create a creative product description (5 short lines) and 5 realistic user comments
-                    for a {brand} TV.
-
-                    Specs:
-                    - Size: {size} inch
-                    - Resolution: {resolution}
-                    - Price: ${price}
-
-                    Return only a valid json format in this exact format:
-                    {{
-                    "description": "line1\\nline2\\nline3\\nline4\\nline5",
-                    "comments": ["comment1", "comment2", "comment3", "comment4", "comment5"]
-                    }}
-            """
-
-        response = client.chat.completions.create(
-            model="llama-3.2-3b-instruct",
-            temperature=0.95,  # 🔥 high creativity
-            messages=[{"role": "user", "content": prompt}]
-        )
-
-        raw_content = response.choices[0].message.content
-        for attempt in range(3):
-            try:
-                return json.loads(raw_content)
-            except Exception as e:
-                print (f"⚠️ JSON parsing error on attempt {attempt+1}: {e}")
-                # If this is the last attempt, raise the error
-                if attempt == 2:
-                    continue
-                # Ask the agent to fix the JSON format
-                fix_prompt = f"""
-                    The following response was supposed to be valid JSON but failed to parse:
-                    ---
-                    {raw_content}
-                    ---
-                    The original request was:
-                    ---
-                    {prompt}
-                    ---
-                    The exception was:
-                    ---
-                    {str(e)}
-                    ---
-                    Don't repeat the same mistake again
-                    ---
-                    dont forget to add ',' delimiter and dont forget close the json object with }}
-                    Please fix the JSON format so it can be parsed correctly. Return only the corrected JSON.
-                """
-                fix_response = client.chat.completions.create(
-                    model="llama-3.2-3b-instruct",
-                    temperature=0.2,
-                    messages=[{"role": "user", "content": fix_prompt}]
-                )
-                raw_content = fix_response.choices[0].message.content
-
-
-def build_db():
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS products (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        category TEXT NOT NULL,
-        brand TEXT,
-        size_inch INTEGER,
-        resolution TEXT,
-        price REAL NOT NULL,
-        description TEXT,
-        user_comments TEXT
-    )
-    """)
-
-    brands = ["Samsung", "LG", "Dell", "AOC", "BenQ", "ASUS"]
-    resolutions = ["2K", "4K", "144Hz", "3K"]
-    sizes = [24, 27, 32]
-
-    products = []
-
-    for i in range(100):
-        brand = random.choice(brands)
-        size = random.choice(sizes)
-        resolution = random.choice(resolutions)
-        price = random.randint(400, 1300)
-
-        print("Generating content for: ", i)
-        ai_content = generate_product_content(brand, size, resolution, price)
-
-        products.append((
-            "TV",
-            brand,
-            size,
-            resolution,
-            price,
-            ai_content["description"],
-            json.dumps(ai_content["comments"])
-        ))
-
-    cursor.executemany("""
-    INSERT INTO products (
-        category, brand, size_inch, resolution, price, description, user_comments
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, products)
-
-    conn.commit()
-    conn.close()
-
-    print("✅ Database built successfully with AI-generated descriptions & comments.")
-
-
-
-
-
 
 sqlite_conn = sqlite3.connect('checkpoint.sqlite',check_same_thread=False)
 #memory = MemorySaver()
@@ -181,13 +39,6 @@ memory = SqliteSaver(sqlite_conn)
 config = { "configurable":  {
     "thread_id": uuid.uuid4()
 }}
-
-# SYSTEM_PROMPT = """
-# You are a friendly chatbot. 
-# Only use the search tool when the user asks for real-world facts, news, weather,
-# research, or anything requiring up-to-date information.
-# Do NOT use tools for greetings or simple conversation.
-# """
 
 
 SYSTEM_PROMPT = """
@@ -294,7 +145,7 @@ def query_products(
         - Only fill parameters explicitly mentioned by the user
         - Do NOT hallucinate values
     """
-    conn = sqlite3.connect(DB_NAME)
+    conn = sqlite3.connect(AgentPrepare.DB_NAME)
     cursor = conn.cursor()
 
     # Handle "Monitor" vs "TV" discrepancy in DB
@@ -394,7 +245,7 @@ def get_database_stats(category: Optional[str] = None) -> str:
     Get price ranges and available options for a category.
     Use this to understand what 'cheap' or 'expensive' means in the context of our catalog.
     """
-    conn = sqlite3.connect(DB_NAME)
+    conn = sqlite3.connect(AgentPrepare.DB_NAME)
     cursor = conn.cursor()
     
     #if category and category.lower() in ["monitor", "screen", "display"]:
@@ -420,117 +271,6 @@ def get_database_stats(category: Optional[str] = None) -> str:
 # 3️⃣ RAG TOOL WITH FAISS
 # =========================
 
-FAISS_INDEX_PATH = "faiss_product_index.bin"
-FAISS_METADATA_PATH = "faiss_product_metadata.pkl"
-
-# Global variables for FAISS index
-faiss_index = None
-product_metadata = None
-embedding_model = None
-
-# Thread lock for safe loading
-import threading
-index_lock = threading.Lock()
-
-
-def build_faiss_index():
-    """Build FAISS index from product descriptions and comments"""
-    global faiss_index, product_metadata, embedding_model
-    
-    print("🔨 Building FAISS index...")
-    
-    # Load embedding model
-    embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
-    
-    # Fetch all products from database
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, category, brand, size_inch, resolution, price, description, user_comments FROM products")
-    products = cursor.fetchall()
-    conn.close()
-    
-    if not products:
-        print("❌ No products found in database. Please build the database first.")
-        return
-    
-    # Prepare texts for embedding
-    texts = []
-    metadata = []
-    
-    for product in products:
-        prod_id, category, brand, size_inch, resolution, price, description, user_comments = product
-        
-        # Parse comments JSON
-        try:
-            comments = json.loads(user_comments) if user_comments else []
-        except:
-            comments = []
-        
-        # Combine description and comments into searchable text
-        combined_text = f"Description: {description}\n\nUser Comments: {' | '.join(comments)}"
-        
-        texts.append(combined_text)
-        metadata.append({
-            "id": prod_id,
-            "category": category,
-            "brand": brand,
-            "size_inch": size_inch,
-            "resolution": resolution,
-            "price": price,
-            "description": description,
-            "comments": comments
-        })
-    
-    # Generate embeddings
-    print(f"🔢 Generating embeddings for {len(texts)} products...")
-    embeddings = embedding_model.encode(texts, show_progress_bar=True)
-    embeddings = np.array(embeddings).astype('float32')
-    
-    # Create FAISS index
-    dimension = embeddings.shape[1]
-    faiss_index = faiss.IndexFlatL2(dimension)
-    faiss_index.add(embeddings)
-    
-    # Save index and metadata
-    faiss.write_index(faiss_index, FAISS_INDEX_PATH)
-    with open(FAISS_METADATA_PATH, 'wb') as f:
-        pickle.dump(metadata, f)
-    
-    product_metadata = metadata
-    
-    print(f"✅ FAISS index built successfully with {faiss_index.ntotal} products!")
-
-
-def load_faiss_index():
-    """Load FAISS index and metadata with thread safety"""
-    global faiss_index, product_metadata, embedding_model
-    
-    # Optimization: Check if already loaded to avoid lock overhead
-    if faiss_index is not None and product_metadata is not None and embedding_model is not None:
-        return
-
-    with index_lock:
-        # Double-check inside lock
-        if faiss_index is not None:
-            return
-
-        if not os.path.exists(FAISS_INDEX_PATH) or not os.path.exists(FAISS_METADATA_PATH):
-            print("⚠️ FAISS index not found. Building new index...")
-            build_faiss_index()
-            return
-        
-        print("📂 Loading FAISS index...")
-        faiss_index = faiss.read_index(FAISS_INDEX_PATH)
-        
-        with open(FAISS_METADATA_PATH, 'rb') as f:
-            product_metadata = pickle.load(f)
-        
-        # Load embedding model
-        embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
-        
-        print(f"✅ FAISS index loaded with {faiss_index.ntotal} products!")
-
-
 @tool
 def search_product_reviews(query: str, top_k: int = 5) -> str:
     """
@@ -549,22 +289,21 @@ def search_product_reviews(query: str, top_k: int = 5) -> str:
     Returns:
         JSON string with matching products including descriptions and comments
     """
-    global faiss_index, product_metadata, embedding_model
     
     # Ensure index is loaded
-    load_faiss_index()
+    agent_preparer.load_faiss_index()
     
     # Generate query embedding
-    query_embedding = embedding_model.encode([query]).astype('float32')
+    query_embedding = agent_preparer.embedding_model.encode([query]).astype('float32')
     
     # Search FAISS index
-    distances, indices = faiss_index.search(query_embedding, min(top_k, len(product_metadata)))
+    distances, indices = agent_preparer.faiss_index.search(query_embedding, min(top_k, len(agent_preparer.product_metadata)))
     
     # Prepare results
     results = []
     for idx, distance in zip(indices[0], distances[0]):
-        if idx < len(product_metadata):
-            product = product_metadata[idx]
+        if idx < len(agent_preparer.product_metadata):
+            product = agent_preparer.product_metadata[idx]
             results.append({
                 "id": product["id"],
                 "category": product["category"],
@@ -744,9 +483,9 @@ def main_menu():
     choice = input("Choose an option: ")
 
     if choice == "1":
-        build_db()
+        agent_preparer.build_db()
     elif choice == "2":
-        build_faiss_index()
+        agent_preparer.build_faiss_index()
     elif choice == "3":
         start_chatbot()
     elif choice == "4":
